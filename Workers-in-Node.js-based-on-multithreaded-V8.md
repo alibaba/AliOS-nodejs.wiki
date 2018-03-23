@@ -250,31 +250,29 @@ We can see that local gc for the specific thread will not affect execution of ot
   
 
 ## Thread States and Safepoint
-Stop-the-world will be mentioned in GC implementation of VM for other high level programming languages. It’s simple in single threaded implementation of JS engine cause all JS code run in one thread and the only thread is the whole world. When the GC is triggered,  JS code has no opportunity to run meanwhile.
+Stop-the-world will be mentioned in GC implementation of VM for other high level programming languages. It’s simple in single threaded implementation of JS engine cause all JS code run in one thread and the only thread is the whole world. When the GC is triggered,  JS code has no opportunity to run meanwhile. One thing you should know is that gc is only triggered at safepoints even there is only one thread running. 
 
 We have to add suspend / resume mechanism to control threads in multi-threading environments. And we add thread state to describe whether a thread is ready to run JS code. The thread state may be in one of the two types:
 * **Runnable**
-
 The thread is ready to run JS code currently or do the internal work which can instantly affect the JS World.
 * **Non-Runnable**
+The thread is doing the work which will not affect anything in the JS world immediately.   Maybe it’s running a native method, or it's suspended by a GC, or it’s blocked waiting on a lock. "All GC" need to stop the world which means the state of every thread must be non-runnable during All GC.
 
-The thread is doing the work which will not change the anything in the JS world immediately.   Maybe it’s running a native method, or it's suspended by a GC, or it’s blocked waiting on a lock. "All GC" need to stop the world which means the state of every thread is non-runnable during All GC.
-
-The thread state is updated only at safepoints. If a running thread need to be suspended, send a suspension request to the thread which will make a suspend check at next safepoint, and the thread will suspend itself and change the state from runnable to non-runnalbe then. All gc will not start the work until all threads are suspended(All of the thread states are non-runnalbe ). The thread will be resumed after all suspension requests on it has been handled.  It is similar to the mechanism used in Java virtual machines.
+The thread state is updated only at safepoints. If a running thread need to be suspended, send a suspension request to the thread then the thread will make a suspend check at next safepoint, it will suspend itself and change its thread state from runnable to non-runnalbe. All gc needs that all the threads are suspended(All of the thread states are non-runnalbe ). The thread will be resumed after all suspension requests on it have been handled.  It is similar to the mechanism used in Java virtual machines.
   
 
-It’s safe to collect garbage in heap at safepoints which means all live objects are held by valid references. The checkpoints in V8 are parts of safepoints which include the entry/exit points of JS function , loopback edge, etc. The entry/exit points of the API methods provided  by v8.h, are treated as safepoints too. We should change the thread states there, Runnable before entry and previous state after exit, cause invocation of those methods will affect the JS world.
+It’s safe to collect garbage in heap at safepoints which means all live objects can be accounted and the object pointer must be held by a handle that holds the address of the object pointer and object pointer would be updated during Moving GC. The checkpoints in V8 are parts of safepoints which include the entry/exit points of JS function , loopback edge, etc. The entry/exit points of the API methods provided  by v8.h, are treated as safepoints too. We should change the thread states there, Runnable before entry and previous state after exit, cause invocation of those methods will affect the JS world.
 
 ## Synchronization
 ### Mutex Lock and Safepoint Lock
-* Mutex Lock is used when no heap allocation happened during the lock scope.
+* Mutex Lock is used when no heap allocation happened during the lock scope.  
+We have not to change the thread state when we use a mutex lock.  
+* Safepoint Lock is used when heap allocation may occur during the lock scope.  
+Thread should hold safepoint lock at safepoint where gc may occur if allocation fails there. The state of the thread will be changed to non-runnable when it’s waiting for the lock and will be updated to runnable after the thread acquire the safepoint lock. 
 
-We have not to change the thread state when we use a mutex lock.
-* Safepoint Lock is used when heap allocation may occur during the lock scope.
+If we use mutex lock at safepoint, a deadlock may occur. When a thread is waiting for the lock A, gc may be triggered in another thread which has held the lock, then the first thread has no opportunity to response to the gc request from the second thread, a deadlock occurs, which is shown in left side of Figure 2.5.
 
-Thread should hold safepoint lock at safepoint where gc may occur if allocation fails there. The state of the thread will be changed to non-runnable when it’s waiting for the lock and will be updated to runnable after the thread acquire the safepoint lock. If we don't change the thread state to runnable before we aquire the safepoint lock, a dead lock may occur then.
-
-<div align=center><img width="788" height="494" src="https://gw.alipayobjects.com/zos/skylark/19c086e3-8ef8-41e3-a53b-098c23df48e3/2018/png/c7250c88-974a-4627-ba5c-54db86bbe67e.png"/></div>
+<div align=center><img width="788" height="545" src="https://cdn.yuque.com/lark/2018/png/43283/1521809903612-97566782-350a-4075-9339-dac436940a2a.png"/></div>
 <p align="center"><strong>Figure 2.5 Safepoint lock and suspend / resume mechanism</strong></p>
 
 
@@ -287,11 +285,12 @@ Primitive JS Objects are immutable and readonly after its creation, we need not 
 Multithreaded Node.js: Multithreaded Node.js(v8.9.0) with **OIM V8** (6.1.561)  
 Node.js: Node.js(v8.9.0)
 
-_We have modified benchmark octane in V8 to enable it in node.js, and we find that the single thread performance is almost not affected by our work in V8._
-
 <div align=center><img width="458" height="348" src="https://gw.alipayobjects.com/zos/skylark/3f0a1e73-d64f-440b-9d0a-275a0094c8b1/2018/png/99e1b3c2-84ba-4603-905d-3d284415e753.png"/></div>
 
 <div align=center><img width="458" height="348" src="https://gw.alipayobjects.com/zos/skylark/435dc293-5513-41f7-9d70-3a050ab849f9/2018/png/2758cd6a-4bbc-451a-ab79-70b8b0786bf3.png"/></div>
+  
+_We have modified benchmark octane in V8 to enable it in node.js, and we find that the single thread performance is almost not affected by our work in V8._
+
 
 ## Node.js: Lite Thread Worker VS Cluster
 Lite Thread Worker: Multithreaded Node.js(v8.9.0) with **OIM V8** (6.1.561)  
@@ -300,13 +299,15 @@ Cluster Worker:        Node.js (v8.9.0)
 **Memory Usage**
 
 <div align=center><img width="452" height="292" src="https://gw.alipayobjects.com/zos/skylark/2f0c350e-0579-4731-b2ed-3689299586ff/2018/png/c2199e78-475d-4f18-ae00-9ae9bd110231.png"/></div>
+  
+_We share the data which not tied to thread context between main thread and worker threads based on OIM V8. It can save a lot of memory._
 
 
 **Startup Time**
  
 <div align=center><img width="452" height="292" src="https://gw.alipayobjects.com/zos/skylark/bce8b4bc-1e2f-45c3-9bcf-2ca17357ec78/2018/png/2e7d3ab2-013a-488a-91b8-ee1d44d0a746.png"/></div>
 
-_The JS functions invoked during node startup period has been compiled in the mian thread, lite thread worker reuses the shared resources will speed it up._
+_The JS functions invoked during node startup period has been compiled in the main thread, lite thread worker reuses the shared resources and it will speed up the startup process._
 
  
 **Message Passing**
@@ -323,10 +324,12 @@ Thread Worker: Multithreaded Node.js(v8.9.0) (impl like others, use original V8
 **Memory Usage**
 
 <div align=center><img width="452" height="292" src="https://gw.alipayobjects.com/zos/skylark/b5f1c889-7de9-4d28-848f-fc9da7231776/2018/png/7247ad22-6512-4584-aa78-17bfd9c3ccbe.png"/></div>
+_Our work on V8 can save 60%+ memory of a empty worker. When you use multiple workers to handle the same tasks with complex JavaScript code, you will get a lot of benefits of improving your memory._
 
 **Startup Time**
 
 <div align=center><img width="452" height="292" src="https://gw.alipayobjects.com/zos/skylark/45e82243-5c79-4c23-a93c-952733718ccd/2018/png/529a1585-d9da-4723-b5bd-d204ff2eccf1.png"/></div>
+_We start a node instance in worker thread which will init the whole node environment and run startup functions of some builtin modules. Using OIM V8 can reuse the unoptimized code of JavaScript functions which has been compiled at boot-up period of the main thread. OIM V8 improve the performance of worker startup about 2X._
 
 ## Chrome：Lite Web Worker VS Web Worker
 Lite Web Worker：adapted dedicated web worker in chrome(106229fb) with **OIM V8**  
@@ -342,6 +345,7 @@ _The empty worker's memory consumption is reduced by ~30% in chrome._
 
 <div align=center><img width="452" height="292" src="https://gw.alipayobjects.com/zos/skylark/a1224296-19b7-4c04-b1cc-812c21166f98/2018/png/d50de338-2e17-4927-96eb-f26493ec2664.png"/></div>
 
+_The small improvement on startup scene of web worker is stable._
 
 **Bencmark**
 
@@ -349,18 +353,18 @@ _Loading large amounts of data in a worker.（_[http://mourner.github.io/worker-
 
 <div align=center><img width="452" height="292" src="https://gw.alipayobjects.com/zos/skylark/a3794f3d-57a3-45cc-8cde-51b1a8c460f0/2018/png/f2bd4266-cd90-4690-a959-ee7b6d23f159.png"/></div>
 
-_We compile JS Function once to get the bytecode and it's shared between multiple threads. It can save a lot of time._
+_We compile JS Function once to get the bytecode and it's shared between multiple threads. It can save a lot of time on this benchmark._
 
 ## Napa.js：Lite Napa Worker VS Napa Worker
 Lite Napa Worker：adapted Napa.js(v0.1.7) +  Node.js (v8.9.0) with **OIM V8**  
 Napa Worker：Napa.js(v0.1.7) + Node.js (v8.9.0)
 
-_We use OIM V8 in Napa.js(v0.1.7) and the memory consumption of napa worker is reduced by 15%._
 
 **Memory Usage**:
 
 <div align=center><img width="452" height="292" src="https://gw.alipayobjects.com/zos/skylark/6a875541-85d6-43fd-9168-54eaa8bfdb6d/2018/png/5905e623-119b-440f-a011-bd85aefc4b0e.png"/></div>
 
+_We use OIM V8 in Napa.js(v0.1.7) and the memory consumption of worker in Napa.js is reduced by 15%._
 
 
  
