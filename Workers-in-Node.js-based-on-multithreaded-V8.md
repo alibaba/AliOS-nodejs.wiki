@@ -238,7 +238,7 @@ All gc require “Stop the world”(STW) which means that the js engine stop 
   
 
 ### Local GC
-The purpose of local gc is to collect garbages in private heap of the specific thread. Most gc triggered is belong to local gc cause shared objects are much more stable than private objects by design. The behavior of local gc is as same as before(gc in single-threaded v8). We use Copying Collector for new space in private heap and Mark-Sweep-Compact Collector for old space in private heap. 
+The purpose of local gc is to collect garbages in private heap of the specific thread. Most gc is belong to local gc cause shared objects are much more stable than private objects by design. The behavior of local gc is as same as before(gc in single-threaded v8). We use Copying Collector for new space in private heap and Mark-Sweep-Compact Collector for old space in private heap. 
 
 <div align=center><img width="451" height="251" src="https://gw.alipayobjects.com/zos/skylark/2df43a7c-2cd2-4587-89b6-35a8aae17738/2018/png/d657078a-caba-4fe9-b2e1-03cb10598a05.png"/></div>
 <p align="center"><strong>Figure 2.4 Marking references during local gc</strong></p>
@@ -272,12 +272,12 @@ Thread should hold safepoint lock at safepoint where gc may occur if allocation 
 
 If we use mutex lock at safepoint, a deadlock may occur. When a thread is waiting for the lock A, gc may be triggered in another thread which has held the lock, then the first thread has no opportunity to response to the gc request from the second thread, a deadlock occurs, which is shown in left side of Figure 2.5.
 
-<div align=center><img width="788" height="545" src="https://cdn.yuque.com/lark/2018/png/43283/1521809903612-97566782-350a-4075-9339-dac436940a2a.png"/></div>
+<div align=center><img width="788" height="545" src="https://cdn.yuque.com/lark/2018/png/43283/1522029411009-0020eaaa-9558-4fb5-b5e7-f8081c2a79a2.png"/></div>
 <p align="center"><strong>Figure 2.5 Safepoint lock and suspend / resume mechanism</strong></p>
 
 
 ### Synchronization for Shared Heap Objects
-Primitive JS Objects are immutable and readonly after its creation, we need not to concern the thread safety when share them between threads. But some shared objects used only in internal implementation of V8 such as SharedFunctionInfo are shared between threads cause they are not tied to the thread context. Those shared objects are hidden to the users  and has very few types.  We add a header word to those shared heap objects to implement a thin lock scheme just like hotspot. Thin locks are cheap and will be inflated from keen competition which happens rarely in this system.
+Primitive JS Objects are immutable and readonly after its creation, we need not to concern the thread safety when share them between threads. But some shared objects used only in internal implementation of V8 such as SharedFunctionInfo are shared between threads cause they are not tied to the thread context. Those shared objects are hidden to the users  and has very few types.  We add a header word to those shared heap objects to implement a thin lock scheme just like what hotspot does. Thin locks are cheap and will be inflated from keen competition which happens rarely in this system.
   
 
 # Result & Outcome
@@ -299,7 +299,7 @@ Cluster Worker:        Node.js (v8.9.0)
 **Memory Usage**
 
 <div align=center><img width="452" height="292" src="https://gw.alipayobjects.com/zos/skylark/2f0c350e-0579-4731-b2ed-3689299586ff/2018/png/c2199e78-475d-4f18-ae00-9ae9bd110231.png"/></div>
-  
+
 _We share the data which not tied to thread context between main thread and worker threads based on OIM V8. It can save a lot of memory._
 
 
@@ -324,11 +324,13 @@ Thread Worker: Multithreaded Node.js(v8.9.0) (impl like others, use original V8
 **Memory Usage**
 
 <div align=center><img width="452" height="292" src="https://gw.alipayobjects.com/zos/skylark/b5f1c889-7de9-4d28-848f-fc9da7231776/2018/png/7247ad22-6512-4584-aa78-17bfd9c3ccbe.png"/></div>
+
 _Our work on V8 can save 60%+ memory of a empty worker. When you use multiple workers to handle the same tasks with complex JavaScript code, you will get a lot of benefits of improving your memory._
 
 **Startup Time**
 
 <div align=center><img width="452" height="292" src="https://gw.alipayobjects.com/zos/skylark/45e82243-5c79-4c23-a93c-952733718ccd/2018/png/529a1585-d9da-4723-b5bd-d204ff2eccf1.png"/></div>
+
 _We start a node instance in worker thread which will init the whole node environment and run startup functions of some builtin modules. Using OIM V8 can reuse the unoptimized code of JavaScript functions which has been compiled at boot-up period of the main thread. OIM V8 improve the performance of worker startup about 2X._
 
 ## Chrome：Lite Web Worker VS Web Worker
@@ -345,7 +347,7 @@ _The empty worker's memory consumption is reduced by ~30% in chrome._
 
 <div align=center><img width="452" height="292" src="https://gw.alipayobjects.com/zos/skylark/a1224296-19b7-4c04-b1cc-812c21166f98/2018/png/d50de338-2e17-4927-96eb-f26493ec2664.png"/></div>
 
-_The small improvement on startup scene of web worker is stable._
+_The small improvement on startup scene of web worker is stable in our tests._
 
 **Bencmark**
 
