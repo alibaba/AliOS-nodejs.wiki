@@ -16,7 +16,7 @@ There are some differences between the code here and the code we use in our syst
 
 We haven't merge node snapshot to lite thread worker here, which will speed up the boot of the thread worker.
 
-More details in [Thread Worker in Node.js](https://github.com/alibaba/AliOS-nodejs/wiki/Workers-in-Node.js-based-on-multithreaded-V8)
+Additional details in [Thread Worker in Node.js](https://github.com/alibaba/AliOS-nodejs/wiki/Workers-in-Node.js-based-on-multithreaded-V8)
 
 # How to try it?
 OS: linux-64bit (We will support macOS later)
@@ -44,7 +44,7 @@ We just use "ThreadWorker" instead of "Worker" currently because we haven't foun
 
 You can find basic usage here: test/thread-worker
 
-More details in [API](https://github.com/alibaba/AliOS-nodejs/wiki/Lite-thread-worker-api).
+Additional details in [API](https://github.com/alibaba/AliOS-nodejs/wiki/Lite-thread-worker-api).
 
 ## Test
 ### In node
