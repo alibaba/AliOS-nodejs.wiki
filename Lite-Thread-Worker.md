@@ -42,4 +42,16 @@ We use the api which is almost the same with Web Worker API.
 
 We just use "ThreadWorker" instead of "Worker" currently because we haven't found a proper name.
 
+You can find basic usage here: test/thread-worker
+
 More details in [API](https://github.com/alibaba/AliOS-nodejs/wiki/Lite-thread-worker-api).
+
+## Test
+### In node
+`python tools/test.py --mode=release thread-worker`
+### In v8
+We implement worker in d8 and it has a fake message loop there.
+
+`cd deps/v8`
+
+`make x64.release.check`
