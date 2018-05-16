@@ -21,7 +21,7 @@ More details in [Thread Worker in Node.js](https://github.com/alibaba/AliOS-node
 # How to try it?
 OS: linux-64bit (We will support macOS later)
 
-Arch: x64, arm
+Arch: x64, arm  (We will support x86 and arm64 later)
 
 ## fetch the code
 
