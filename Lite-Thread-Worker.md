@@ -1,11 +1,11 @@
 # What did we do?
 
 ## Goals
-We want to use multithreads which capable of executing js and has node ability in node.js.
+#### We want to use multithreads which capable of executing js and has node ability in node.js.
 
-We want to use Web Worker API.
+#### We want to use Web Worker API.
 
-We want to share data or code which is not tied to thread context between those threads to keep worker thread lightweight.
+#### We want to share data or code which is not tied to thread context between those threads to keep worker thread lightweight.
 
 ## Introduction
 We propose this project to achieve our goals and implement it as soon as possible, so maybe it seems like a prototype.
