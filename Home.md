@@ -5,7 +5,7 @@ We need node.js to be more efficient and more lightweight cause resources are li
 
 We have made some progress in the following parts:
 * Node snapshot
-* Multithreading——[Thread Worker in Node.js](https://github.com/alibaba/AliOS-nodejs/wiki/Workers-in-Node.js-based-on-multithreaded-V8)
+* Multithreading——[Lite Thread Worker](https://github.com/alibaba/AliOS-nodejs/wiki/Lite-Thread-Worker)
 * Type annotation for optimization
 * GC
 ...
